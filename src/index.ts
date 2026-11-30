@@ -44,6 +44,36 @@ export {
   type WorkflowExecutionConfig,
 } from "./workflow/types.js";
 
+export {
+  validateIntegrationManifest,
+  type IntegrationValidationResult,
+} from "./integrations/validate.js";
+export {
+  loadIntegrations,
+  loadUserIntegrations,
+  DEFAULT_USER_INTEGRATIONS_DIR,
+  type IntegrationLoadError,
+  type IntegrationLoadResult,
+  type IntegrationSource,
+  type LoadedIntegration,
+  type LoadIntegrationsOptions,
+} from "./integrations/load.js";
+export {
+  getBuiltinManifests,
+  combineIntegrations,
+  type CombinedIntegrations,
+} from "./integrations/builtin.js";
+export { integrationSchema, INTEGRATION_SCHEMA_ID } from "./integrations/schema.js";
+export {
+  INTEGRATION_AUTH_TYPES,
+  INTEGRATION_SCHEMA_VERSION,
+  type IntegrationAction,
+  type IntegrationAuth,
+  type IntegrationManifest,
+  type IntegrationRequest,
+  type IntegrationResponse,
+} from "./integrations/types.js";
+
 export type {
   ExecutionMode,
   OperationContext,
@@ -60,6 +90,12 @@ export {
   type HttpRequestConfig,
   type HttpResponseOutput,
 } from "./operations/builtin/http.js";
+export {
+  CREDENTIAL_ENV_PREFIX,
+  integrationCallConfigSchema,
+  type CredentialSource,
+  type IntegrationCallConfig,
+} from "./operations/builtin/integration.js";
 export { type TransformConfig } from "./operations/builtin/transform.js";
 export { evaluateCondition } from "./operations/builtin/control.js";
 export { isPrivateHost, type UrlPolicy } from "./http/url-policy.js";

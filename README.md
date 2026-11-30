@@ -271,6 +271,41 @@ Errors carry the method, sanitised URL, request header **names** (never values),
 are `retryable` only for `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, requests marked
 `idempotent`, or steps with an `idempotencyKey`. Timeouts and network errors follow the same rule.
 
+### `integration.call`
+
+Calls an action of a built-in or user integration (see `docs/decisions/0001-integrations.md`).
+
+| Config        | Default  | Notes                                                                 |
+| ------------- | -------- | --------------------------------------------------------------------- |
+| `provider`    | required | Integration id, e.g. `hubspot`.                                       |
+| `action`      | required | Action name in the manifest.                                          |
+| `input`       | `{}`     | Validated against the action's `inputSchema`.                         |
+| `credentials` |          | Credential **name**; required unless the manifest's `auth` is `none`. |
+
+The request is expanded to an `http.request`, so the URL policy, `allowedHosts`, limits,
+timeouts, sandbox mocks (`engine.mock("integration.call", ...)`) and redaction all apply.
+Manifest templates see `input` (the action input); `response.output` sees `input` as
+`{ status, headers, body }`. Credentials come from `createEngine({ integrations: { credentials } })`
+(an object or function) or the environment variable `JSON_FLOW_CREDENTIAL_<NAME>`; they never
+appear in manifests, workflows, results, events, logs or errors. User integrations are passed as
+`integrations: { user }` (see `loadUserIntegrations()`, default `./integrations/user`).
+Errors: `INTEGRATION_UNKNOWN`, `INTEGRATION_INPUT_INVALID`, `INTEGRATION_CREDENTIAL_MISSING`,
+`INTEGRATION_REQUEST_INVALID`, plus the `HTTP_*` codes.
+
+Built-in integrations (manifests in `integrations/builtin/`, bearer credentials):
+
+| Provider  | Actions                                                        | Example                                                                         |
+| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `hubspot` | `create-contact`, `update-contact`, `search-contacts` (CRM v3) | [`hubspot-upsert-contact.json`](examples/workflows/hubspot-upsert-contact.json) |
+| `openai`  | `chat-completion`                                              | [`openai-summarize.json`](examples/workflows/openai-summarize.json)             |
+
+Provide the token as credential `hubspot` or `openai`, for example `JSON_FLOW_CREDENTIAL_HUBSPOT`.
+
+Add your own provider with `json-flow integration scaffold <provider>`, check it with
+`json-flow integration validate <path>` and see what is available with `json-flow integration list`.
+The manifest reference, credentials, testing with mocks and a copy-paste prompt for AI agents are in
+[`docs/integrations.md`](docs/integrations.md).
+
 ## Running workflows
 
 ### From code
@@ -302,6 +337,7 @@ registry-independent part (structure, expressions, references).
 json-flow validate <workflow.json>
 json-flow run <workflow.json> [--input f.json | --input-json '{...}'] [--mocks m.json] [--live] [--allow origin]... [--json] [--log level]
 json-flow test <workflow.json> --mocks m.json [--input f.json]
+json-flow integration list | validate <path> | scaffold <provider>   # see docs/integrations.md
 ```
 
 `run` is sandbox by default. `--live` is required for real execution and cannot be combined
@@ -487,15 +523,16 @@ The contract:
 Every error has a stable `code`, a `message`, `retryable`, JSON `details`, and `stepId` and
 `path` (a JSON pointer such as `/steps/create-resource/config`) when attributable.
 
-| Code                                                                                                                                                                                                       | Raised when                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `WORKFLOW_INVALID`, `STEP_ID_DUPLICATE`, `STEP_REFERENCE_INVALID`, `CONSTANT_UNKNOWN`, `INPUT_REFERENCE_INVALID`, `SCHEMA_INVALID`, `OPERATION_UNKNOWN`, `OPERATION_CONFIG_INVALID`, `OPERATION_DUPLICATE` | Definition or registration problems, before anything runs.      |
-| `INPUT_INVALID`                                                                                                                                                                                            | Input is not plain JSON or violates `inputSchema`.              |
-| `EXPRESSION_INVALID`, `EXPRESSION_UNRESOLVED`, `EXPRESSION_TYPE`, `CONDITION_INVALID`, `ASSERTION_FAILED`                                                                                                  | Resolving a step's expressions or conditions.                   |
-| `STEP_TIMEOUT`, `EXECUTION_TIMEOUT`, `CANCELLED`, `LIMIT_EXCEEDED`                                                                                                                                         | Execution control.                                              |
-| `OPERATION_FAILED`, `OPERATION_OUTPUT_INVALID`                                                                                                                                                             | An operation threw a non-`JsonFlowError`, or returned non-JSON. |
-| `SANDBOX_MOCK_MISSING`, `MODE_MISMATCH`, `MOCK_FAILURE`                                                                                                                                                    | Sandbox rules.                                                  |
-| `HTTP_URL_INVALID`, `HTTP_URL_FORBIDDEN`, `HTTP_NETWORK`, `HTTP_TIMEOUT`, `HTTP_STATUS`, `HTTP_RESPONSE_TOO_LARGE`, `HTTP_RESPONSE_INVALID`                                                                | `http.request`.                                                 |
+| Code                                                                                                                                                                                                                              | Raised when                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `WORKFLOW_INVALID`, `STEP_ID_DUPLICATE`, `STEP_REFERENCE_INVALID`, `CONSTANT_UNKNOWN`, `INPUT_REFERENCE_INVALID`, `SCHEMA_INVALID`, `INTEGRATION_INVALID`, `OPERATION_UNKNOWN`, `OPERATION_CONFIG_INVALID`, `OPERATION_DUPLICATE` | Definition or registration problems, before anything runs.      |
+| `INPUT_INVALID`                                                                                                                                                                                                                   | Input is not plain JSON or violates `inputSchema`.              |
+| `EXPRESSION_INVALID`, `EXPRESSION_UNRESOLVED`, `EXPRESSION_TYPE`, `CONDITION_INVALID`, `ASSERTION_FAILED`                                                                                                                         | Resolving a step's expressions or conditions.                   |
+| `STEP_TIMEOUT`, `EXECUTION_TIMEOUT`, `CANCELLED`, `LIMIT_EXCEEDED`                                                                                                                                                                | Execution control.                                              |
+| `OPERATION_FAILED`, `OPERATION_OUTPUT_INVALID`                                                                                                                                                                                    | An operation threw a non-`JsonFlowError`, or returned non-JSON. |
+| `SANDBOX_MOCK_MISSING`, `MODE_MISMATCH`, `MOCK_FAILURE`                                                                                                                                                                           | Sandbox rules.                                                  |
+| `INTEGRATION_UNKNOWN`, `INTEGRATION_INPUT_INVALID`, `INTEGRATION_CREDENTIAL_MISSING`, `INTEGRATION_REQUEST_INVALID`                                                                                                               | `integration.call`.                                             |
+| `HTTP_URL_INVALID`, `HTTP_URL_FORBIDDEN`, `HTTP_NETWORK`, `HTTP_TIMEOUT`, `HTTP_STATUS`, `HTTP_RESPONSE_TOO_LARGE`, `HTTP_RESPONSE_INVALID`                                                                                       | `http.request`.                                                 |
 
 Retry policy per step:
 
